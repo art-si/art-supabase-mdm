@@ -1,0 +1,1 @@
+import{G as e,I as t,R as n,z as r}from"./hasIn-Cc58AmUD.js";function i(i,a,o){if(!e(o))return!1;var s=typeof a;return(s==`number`?t(o)&&r(a,o.length):s==`string`&&a in o)?n(o[a],i):!1}export{i as t};

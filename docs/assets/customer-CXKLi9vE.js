@@ -1,0 +1,1 @@
+import{fr as e,ir as t,jr as n}from"./icon-DaacNphh.js";import{t as r}from"./operational-master-CNR2URLo.js";var i=e({name:`MdmSalesCustomer`,__name:`index`,setup(e){return(e,i)=>(n(),t(r))}});export{i as default};
