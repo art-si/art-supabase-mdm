@@ -1,0 +1,1 @@
+import{fr as e,ir as t,jr as n}from"./icon-CrdFiCeh.js";import{t as r}from"./inventory-configuration-DG7jzGvN.js";var i=e({name:`MdmSupplyChainCodeRule`,__name:`index`,setup(e){return(e,i)=>(n(),t(r))}});export{i as default};

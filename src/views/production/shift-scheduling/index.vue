@@ -219,7 +219,8 @@
   import ProductionTree from '../modules/production-tree.vue'
   import ProductionWorkspaceHeader from '../modules/production-workspace-header.vue'
   import {
-    isShiftScheduleActiveOnDate,
+    createShiftScheduleDateLookup,
+    getShiftScheduleCalendarRange,
     shiftScheduleParticipationText
   } from '../modules/shift-schedule-policy'
   import ShiftScheduleDialog from './modules/shift-schedule-dialog.vue'
@@ -250,7 +251,14 @@
   const today = dayjs().format('YYYY-MM-DD')
   const monthKey = computed(() => dayjs(schedule.month).format('YYYY-MM'))
   const monthTitle = computed(() => dayjs(schedule.month).format('YYYY 年 M 月'))
-  const holidayDateSet = computed(() => new Set(schedule.holidayDates))
+  const calendarRange = computed(() => getShiftScheduleCalendarRange(monthKey.value))
+  const schedulesForDate = computed(() =>
+    createShiftScheduleDateLookup(
+      schedule.rows,
+      calendarRange.value,
+      new Set(schedule.holidayDates)
+    )
+  )
   const selectedDepartment = computed(() =>
     scope.departments.find((department) => department.id === scope.selected)
   )
@@ -441,11 +449,7 @@
     schedule.loading = true
     schedule.error = ''
     try {
-      const startDate = dayjs(schedule.month)
-        .startOf('month')
-        .subtract(7, 'day')
-        .format('YYYY-MM-DD')
-      const endDate = dayjs(schedule.month).endOf('month').add(7, 'day').format('YYYY-MM-DD')
+      const { startDate, endDate } = calendarRange.value
       const [rows, holidayDates] = await Promise.all([
         fetchShiftSchedules({
           departmentId: scope.selected,
@@ -467,12 +471,6 @@
 
   function moveMonth(amount: number): void {
     schedule.month = dayjs(schedule.month).add(amount, 'month').toDate()
-  }
-
-  function schedulesForDate(date: string): ShiftScheduleRecord[] {
-    return schedule.rows.filter((row) =>
-      isShiftScheduleActiveOnDate(row, date, holidayDateSet.value)
-    )
   }
 
   function openSchedule(

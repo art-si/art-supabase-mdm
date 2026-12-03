@@ -1,5 +1,10 @@
 import type { FormItem } from '@/components/core/forms/art-form/index.vue'
-import type { MasterGroupDomain, OperationalMasterKind, OperationalMasterRecord } from '@mdm/api'
+import type {
+  MasterGroupDomain,
+  OperationalMasterKind,
+  OperationalMasterRecord,
+  OperationalMasterReferences
+} from '@mdm/api'
 
 export interface MasterFieldConfig {
   key: keyof OperationalMasterRecord
@@ -10,7 +15,7 @@ export interface MasterFieldConfig {
   span?: number
   required?: boolean
   dictCode?: string
-  reference?: 'customers' | 'departments' | 'workCenters' | 'units' | 'menus'
+  reference?: keyof OperationalMasterReferences
   multiple?: boolean
   table?: boolean
   exportable?: boolean
@@ -209,8 +214,22 @@ const configurations: Record<string, OperationalMasterConfig> = {
         minWidth: 120,
         table: true
       },
-      { key: 'ownerId', label: '负责人', type: 'slot', minWidth: 130, table: true },
-      { key: 'salespersonId', label: '销售员', type: 'slot', minWidth: 130, table: true },
+      {
+        key: 'ownerId',
+        label: '负责人',
+        type: 'slot',
+        reference: 'employees',
+        minWidth: 130,
+        table: true
+      },
+      {
+        key: 'salespersonId',
+        label: '销售员',
+        type: 'slot',
+        reference: 'employees',
+        minWidth: 130,
+        table: true
+      },
       { key: 'contactName', label: '联系人', maxlength: 50, minWidth: 120, table: true },
       {
         key: 'contactPhone',
@@ -554,7 +573,14 @@ const configurations: Record<string, OperationalMasterConfig> = {
         minWidth: 170,
         table: true
       },
-      { key: 'responsiblePersonId', label: '工位负责人', type: 'slot', minWidth: 150, table: true },
+      {
+        key: 'responsiblePersonId',
+        label: '工位负责人',
+        type: 'slot',
+        reference: 'personnel',
+        minWidth: 150,
+        table: true
+      },
       { key: 'andonSimNo', label: '安灯盒子 SIM 编号', minWidth: 180, table: true },
       ...baseFields
     ]

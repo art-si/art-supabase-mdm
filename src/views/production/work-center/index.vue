@@ -90,6 +90,7 @@
     TenantScopeChangedError
   } from '@/utils/tenant-scope-context'
   import { useAuth } from '@/hooks/core/useAuth'
+  import { useTenantOperationGuard } from '@/hooks/core/useTenantOperationGuard'
   import { exportExcel } from '@/utils/file'
   import {
     fetchProductionDepartments,
@@ -127,6 +128,7 @@
     Object.fromEntries(tenantOptions.value.map((tenant) => [tenant.id, tenant.tenantName]))
   )
   const { hasAuth } = useAuth()
+  const capturePeopleContext = useTenantOperationGuard()
   const tableRef = ref<ArtTableQueryExpose>()
   const centerDialog = ref<InstanceType<typeof CenterDialog>>()
   const personnelDialog = ref<InstanceType<typeof PersonnelDialog>>()
@@ -142,6 +144,7 @@
   const table = reactive({
     search: { keyword: '' },
     people: {} as Record<string, string>,
+    peopleStatus: 'idle' as 'idle' | 'loading' | 'ready' | 'error',
     rows: [] as WorkCenter[],
     total: 0
   })
@@ -176,12 +179,13 @@
       tone: 'success'
     }
   ])
-  const departmentIds = () =>
+  const departmentIds = computed(() =>
     scope.selected
       ? productionTree
           .getDescendants(productionTree.listToTree(scope.departments), scope.selected, true)
           .map((d) => d.id)
       : undefined
+  )
   const searchItems: SearchFormItem[] = [
     {
       key: 'keyword',
@@ -214,12 +218,17 @@
   }
   const fetchRows = (p: WorkspaceQuery, o?: { signal?: AbortSignal }) =>
     fetchWorkCenters(
-      { ...p, tenantId: effectiveTenantId.value || '', departmentIds: departmentIds() },
+      { ...p, tenantId: effectiveTenantId.value || '', departmentIds: departmentIds.value },
       o
     )
   const onSuccess: ArtTableQueryProps['onSuccess'] = async (rows, response) => {
     table.rows = rows as WorkCenter[]
     table.total = Number(response.total ?? rows.length)
+    const activeRows = table.rows
+    const selectedDepartmentId = scope.selected
+    const contextIsCurrent = capturePeopleContext()
+    const isCurrent = () =>
+      contextIsCurrent() && table.rows === activeRows && scope.selected === selectedDepartmentId
     const ids = uniq(
       rows.flatMap((row) =>
         Array.isArray(row.personIds)
@@ -227,12 +236,22 @@
           : []
       )
     )
+    if (!ids.length) {
+      table.people = {}
+      table.peopleStatus = 'ready'
+      return
+    }
+    table.peopleStatus = 'loading'
     try {
       const people = await fetchCenterPeople(ids)
+      if (!isCurrent()) return
       table.people = Object.fromEntries(
         people.map((p) => [p.id, `${p.employeeName} · ${p.employeeNo}`])
       )
+      table.peopleStatus = 'ready'
     } catch {
+      if (!isCurrent()) return
+      table.peopleStatus = 'error'
       ElMessage.warning('人员姓名加载失败，可打开人员安排重试')
     }
   }
@@ -265,10 +284,15 @@
       /* API owns feedback. */
     }
   }
+  const missingPersonLabel = computed(() => {
+    if (table.peopleStatus === 'loading') return '人员信息加载中'
+    if (table.peopleStatus === 'error') return '人员信息加载失败'
+    return '人员信息不可用'
+  })
   const staff = (r: WorkCenter) =>
     r.personnelMode === '指定人数'
       ? `指定人数 ${r.headcount} 人`
-      : r.personIds.map((id) => table.people[id] || '人员信息加载中').join('、')
+      : r.personIds.map((id) => table.people[id] || missingPersonLabel.value).join('、')
   const columns = (): ColumnOption<WorkCenter>[] => [
     { type: 'selection', width: 48 },
     {
@@ -315,16 +339,23 @@
       prop: 'personnelMode',
       label: '人员安排',
       minWidth: 210,
-      formatter: (r) => (
-        <div class="production-workspace__stack">
-          <strong title={staff(r)}>{staff(r)}</strong>
-          {r.personnelMode === '指定人员' && hasAuth('MdmWorkCenter:Personnel') && (
-            <ElButton link type="primary" onClick={() => void personnelDialog.value?.handleOpen(r)}>
-              临时调整
-            </ElButton>
-          )}
-        </div>
-      )
+      formatter: (r) => {
+        const label = staff(r)
+        return (
+          <div class="production-workspace__stack">
+            <strong title={label}>{label}</strong>
+            {r.personnelMode === '指定人员' && hasAuth('MdmWorkCenter:Personnel') && (
+              <ElButton
+                link
+                type="primary"
+                onClick={() => void personnelDialog.value?.handleOpen(r)}
+              >
+                临时调整
+              </ElButton>
+            )}
+          </div>
+        )
+      }
     },
     {
       prop: 'dailyCapacityMinutes',
@@ -399,7 +430,7 @@
     const filters = {
       ...table.search,
       tenantId: effectiveTenantId.value || '',
-      departmentIds: departmentIds()
+      departmentIds: departmentIds.value
     }
     const rows: WorkCenter[] = []
     for (let current = 1; current <= Math.ceil(limit / 1000); current++) {
@@ -417,6 +448,7 @@
       const rows = await allRows(10000, assertScope)
       const people = await fetchCenterPeople(uniq(rows.flatMap((r) => r.personIds)))
       assertScope()
+      const employeeNumberById = new Map(people.map(({ id, employeeNo }) => [id, employeeNo]))
       await exportExcel({
         data: rows.map((r) => ({
           tenantName: tenantNames.value[r.tenantId] || r.tenantId,
@@ -425,9 +457,7 @@
           department: r.department?.code,
           main: r.mainCenter?.code || r.code,
           mode: r.personnelMode,
-          people: r.personIds
-            .map((id) => people.find((p) => p.id === id)?.employeeNo || '')
-            .join('；'),
+          people: r.personIds.map((id) => employeeNumberById.get(id) ?? '').join('；'),
           headcount: r.headcount,
           sort: r.sort,
           remark: r.remark,
@@ -566,6 +596,8 @@
     () => {
       scope.departments = []
       scope.selected = ''
+      table.people = {}
+      table.peopleStatus = 'idle'
       void loadDepartments()
     },
     { immediate: true }

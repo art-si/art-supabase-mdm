@@ -16,17 +16,38 @@ export const ALL_SHIFT_WEEKDAYS = SHIFT_WEEKDAY_OPTIONS.map(({ value }) => value
 type ShiftScheduleParticipation = Pick<ShiftScheduleRecord, 'startDate' | 'endDate'> &
   Partial<Pick<ShiftScheduleRecord, 'weekdays' | 'includeStatutoryHolidays'>>
 
-export function isShiftScheduleActiveOnDate(
-  schedule: ShiftScheduleParticipation,
-  date: string,
-  statutoryHolidayDates?: ReadonlySet<string>
-): boolean {
-  if (date < schedule.startDate || (schedule.endDate && date > schedule.endDate)) return false
+export function getShiftScheduleCalendarRange(monthKey: string) {
+  const month = dayjs(monthKey)
+  return {
+    // Include the neighboring dates rendered by the calendar grid.
+    startDate: month.startOf('month').subtract(7, 'day').format('YYYY-MM-DD'),
+    endDate: month.endOf('month').add(7, 'day').format('YYYY-MM-DD')
+  }
+}
 
-  const weekdays = schedule.weekdays?.length ? schedule.weekdays : ALL_SHIFT_WEEKDAYS
-  if (!weekdays.includes(dayjs(date).day())) return false
+export function createShiftScheduleDateLookup<T extends ShiftScheduleParticipation>(
+  schedules: readonly T[],
+  { startDate, endDate }: ReturnType<typeof getShiftScheduleCalendarRange>,
+  statutoryHolidayDates: ReadonlySet<string>
+): (date: string) => readonly T[] {
+  const empty: readonly T[] = []
+  if (!schedules.length) return () => empty
 
-  return schedule.includeStatutoryHolidays !== false || !statutoryHolidayDates?.has(date)
+  const schedulesByDate = new Map<string, readonly T[]>()
+  const end = dayjs(endDate).valueOf()
+  for (let day = dayjs(startDate); day.valueOf() <= end; day = day.add(1, 'day')) {
+    const date = day.format('YYYY-MM-DD')
+    const weekday = day.day()
+    const isHoliday = statutoryHolidayDates.has(date)
+    const rows = schedules.filter((schedule) => {
+      if (date < schedule.startDate || (schedule.endDate && date > schedule.endDate)) return false
+      if (isHoliday && schedule.includeStatutoryHolidays === false) return false
+      const weekdays = schedule.weekdays?.length ? schedule.weekdays : ALL_SHIFT_WEEKDAYS
+      return weekdays.includes(weekday)
+    })
+    if (rows.length) schedulesByDate.set(date, rows)
+  }
+  return (date) => schedulesByDate.get(date) ?? empty
 }
 
 export function shiftScheduleParticipationText(

@@ -307,7 +307,10 @@
   import ProductionTree from '../modules/production-tree.vue'
   import ProductionWorkspaceHeader from '../modules/production-workspace-header.vue'
   import { productionToday } from '../modules/production-model'
-  import { isShiftScheduleActiveOnDate } from '../modules/shift-schedule-policy'
+  import {
+    createShiftScheduleDateLookup,
+    getShiftScheduleCalendarRange
+  } from '../modules/shift-schedule-policy'
   import PatternDialog from './modules/pattern-dialog.vue'
   import CalendarActionDialog from './modules/calendar-action-dialog.vue'
   import { calendarDayTypeMetadata, calendarDayTypesWithLabels } from './modules/calendar-day-types'
@@ -346,6 +349,7 @@
   const selectedDepartment = computed(() => scope.departments.find((d) => d.id === scope.selected))
   const monthKey = computed(() => dayjs(calendar.month).format('YYYY-MM'))
   const monthTitle = computed(() => dayjs(calendar.month).format('YYYY 年 M 月'))
+  const calendarRange = computed(() => getShiftScheduleCalendarRange(monthKey.value))
   const dayMap = computed(() => new Map(calendar.days.map((d) => [d.workDate, d.patternId])))
   const daySettingMap = computed(
     () => new Map(calendar.daySettings.map((setting) => [setting.workDate, setting]))
@@ -364,10 +368,9 @@
   const dictionaryDayTypes = useDictionaryOptions('mdmProductionCalendarDayType')
   const dayTypeLegend = computed(() => calendarDayTypesWithLabels(dictionaryDayTypes))
   const dayPattern = (date: string) => patternMap.value.get(dayMap.value.get(date) || '')
-  const schedulesForDate = (date: string) =>
-    calendar.schedules.filter((schedule) =>
-      isShiftScheduleActiveOnDate(schedule, date, holidayDateSet.value)
-    )
+  const schedulesForDate = computed(() =>
+    createShiftScheduleDateLookup(calendar.schedules, calendarRange.value, holidayDateSet.value)
+  )
   const resolveDayType = (date: string): ProductionCalendarDayType =>
     daySettingMap.value.get(date)?.dayType ??
     (dayPattern(date) ? 'work_day' : [0, 6].includes(dayjs(date).day()) ? 'rest_day' : 'work_day')
@@ -470,20 +473,14 @@
     }
     calendar.loading = true
     calendar.error = ''
-    const start = dayjs(calendar.month).startOf('month').subtract(7, 'day').format('YYYY-MM-DD')
-    const monthEnd = dayjs(calendar.month).endOf('month').add(7, 'day')
+    const { startDate, endDate } = calendarRange.value
     const reminderEnd = dayjs(today).add(30, 'day')
     // Include the reminder horizon independently of the visible month.
     try {
       const [patterns, visibleDays, upcomingDays, reminder, daySettings, schedules] =
         await Promise.all([
           fetchShiftPatterns(selectedTenantId, scope.selected),
-          fetchProductionCalendar(
-            selectedTenantId,
-            scope.selected,
-            start,
-            monthEnd.format('YYYY-MM-DD')
-          ),
+          fetchProductionCalendar(selectedTenantId, scope.selected, startDate, endDate),
           fetchProductionCalendar(
             selectedTenantId,
             scope.selected,
@@ -491,13 +488,9 @@
             reminderEnd.format('YYYY-MM-DD')
           ),
           fetchCalendarReminder(selectedTenantId, scope.selected),
-          fetchProductionCalendarDaySettings(scope.selected, start, monthEnd.format('YYYY-MM-DD')),
+          fetchProductionCalendarDaySettings(scope.selected, startDate, endDate),
           hasAuth('MdmShiftScheduling:View')
-            ? fetchShiftSchedules({
-                departmentId: scope.selected,
-                startDate: start,
-                endDate: monthEnd.format('YYYY-MM-DD')
-              })
+            ? fetchShiftSchedules({ departmentId: scope.selected, startDate, endDate })
             : Promise.resolve([])
         ])
       if (request !== calendarRequest) return
@@ -542,7 +535,7 @@
   }
   function dayLabel(date: string) {
     const pattern = dayPattern(date)
-    const schedules = schedulesForDate(date)
+    const schedules = schedulesForDate.value(date)
     const scheduleText = schedules.length
       ? schedules.map((schedule) => `${schedule.shiftName}${schedule.memberCount}人`).join('，')
       : '无人员排班'

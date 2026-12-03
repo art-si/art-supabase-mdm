@@ -193,7 +193,8 @@
   import { fetchMyShiftSchedule, type MyShiftProfile, type MyShiftScheduleRecord } from '@mdm/api'
   import ProductionWorkspaceHeader from '../modules/production-workspace-header.vue'
   import {
-    isShiftScheduleActiveOnDate,
+    createShiftScheduleDateLookup,
+    getShiftScheduleCalendarRange,
     shiftScheduleParticipationText
   } from '../modules/shift-schedule-policy'
 
@@ -223,6 +224,7 @@
   })
   const monthKey = computed(() => dayjs(schedule.month).format('YYYY-MM'))
   const monthTitle = computed(() => dayjs(schedule.month).format('YYYY 年 M 月班表'))
+  const calendarRange = computed(() => getShiftScheduleCalendarRange(monthKey.value))
   const primaryProfile = computed(() => schedule.profiles[0])
   const profileScopeText = computed(() =>
     uniq(
@@ -232,7 +234,10 @@
     ).join('、')
   )
   const holidayDateSet = computed(() => new Set(schedule.holidayDates))
-  const selectedSchedules = computed(() => schedulesForDate(schedule.selectedDate))
+  const schedulesForDate = computed(() =>
+    createShiftScheduleDateLookup(schedule.rows, calendarRange.value, holidayDateSet.value)
+  )
+  const selectedSchedules = computed(() => schedulesForDate.value(schedule.selectedDate))
   const selectedDateTitle = computed(() => dayjs(schedule.selectedDate).format('M 月 D 日'))
   const selectedDateWeekday = computed(
     () =>
@@ -245,7 +250,7 @@
     const days = start.daysInMonth()
     let count = 0
     for (let index = 0; index < days; index += 1) {
-      if (schedulesForDate(start.add(index, 'day').format('YYYY-MM-DD')).length) count += 1
+      if (schedulesForDate.value(start.add(index, 'day').format('YYYY-MM-DD')).length) count += 1
     }
     return count
   })
@@ -287,8 +292,7 @@
 
   async function loadSchedule(): Promise<void> {
     const request = ++scheduleRequest
-    const startDate = dayjs(schedule.month).startOf('month').subtract(7, 'day').format('YYYY-MM-DD')
-    const endDate = dayjs(schedule.month).endOf('month').add(7, 'day').format('YYYY-MM-DD')
+    const { startDate, endDate } = calendarRange.value
     schedule.loading = true
     schedule.error = ''
     try {
@@ -306,12 +310,6 @@
     }
   }
 
-  function schedulesForDate(date: string): MyShiftScheduleRecord[] {
-    return schedule.rows.filter((row) =>
-      isShiftScheduleActiveOnDate(row, date, holidayDateSet.value)
-    )
-  }
-
   function participationText(row: MyShiftScheduleRecord): string {
     return shiftScheduleParticipationText(row)
   }
@@ -321,7 +319,7 @@
   }
 
   function dayAriaLabel(date: string): string {
-    const shifts = schedulesForDate(date)
+    const shifts = schedulesForDate.value(date)
     const holiday = holidayDateSet.value.has(date) ? '，法定假日' : ''
     return shifts.length
       ? `${dayjs(date).format('M月D日')}${holiday}，${shifts.map((row) => `${row.shiftName} ${row.shiftStartTime}至${row.shiftEndTime}`).join('，')}`

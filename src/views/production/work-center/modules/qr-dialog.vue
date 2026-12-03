@@ -48,42 +48,45 @@
       onConfirm: async () => {
         try {
           assertScope()
-          const [{ default: ExcelJS }, { default: saveAs }] = await Promise.all([
-            import('exceljs'),
+          const [{ default: writeExcelFile }, { default: saveAs }] = await Promise.all([
+            import('write-excel-file/universal'),
             import('file-saver')
           ])
           assertScope()
           if (rows.value !== data) return false
-          const workbook = new ExcelJS.Workbook()
-          const sheet = workbook.addWorksheet('工作中心二维码')
-          sheet.columns = [
-            { header: '工作中心', key: 'code', width: 24 },
-            { header: '名称', key: 'name', width: 30 },
-            { header: '二维码', key: 'qr', width: 26 }
-          ]
           const canvases = labelsRef.value?.querySelectorAll('canvas')
           if (!canvases || canvases.length !== data.length) throw new Error('二维码未加载')
-          data.forEach((row, index) => {
-            sheet.addRow({ code: row.code, name: row.name })
-            sheet.getRow(index + 2).height = 122
-            const image = workbook.addImage({
-              base64: canvases[index].toDataURL('image/png'),
-              extension: 'png'
+          const images = []
+          for (const [index, canvas] of canvases.entries()) {
+            const png = await new Promise<Blob | null>((resolve) =>
+              canvas.toBlob(resolve, 'image/png')
+            )
+            assertScope()
+            if (rows.value !== data) return false
+            if (!png) throw new Error('二维码图片生成失败')
+            images.push({
+              content: png,
+              contentType: png.type,
+              width: 150,
+              height: 150,
+              dpi: 96,
+              anchor: { row: index + 2, column: 3 }
             })
-            sheet.addImage(image, {
-              tl: { col: 2, row: index + 1 },
-              ext: { width: 150, height: 150 }
-            })
-          })
-          const bytes = await workbook.xlsx.writeBuffer()
+          }
+          const workbook = await writeExcelFile(
+            [
+              ['工作中心', '名称', '二维码'],
+              ...data.map((row) => [{ value: row.code, height: 122 }, row.name])
+            ],
+            {
+              sheet: '工作中心二维码',
+              columns: [{ width: 24 }, { width: 30 }, { width: 26 }],
+              images
+            }
+          ).toBlob()
           assertScope()
           if (rows.value !== data) return false
-          saveAs(
-            new Blob([bytes], {
-              type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-            }),
-            '工作中心二维码.xlsx'
-          )
+          saveAs(workbook, '工作中心二维码.xlsx')
         } catch (error) {
           if (error instanceof TenantScopeChangedError || rows.value !== data) return false
           ElMessage.error('二维码导出失败，请重试')

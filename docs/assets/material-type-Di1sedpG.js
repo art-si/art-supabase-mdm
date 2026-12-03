@@ -1,1 +1,0 @@
-import{fr as e,ir as t,jr as n}from"./icon-DaacNphh.js";import{t as r}from"./material-reference-1YTd0iEP.js";var i=e({name:`MdmMaterialType`,__name:`index`,setup(e){return(e,i)=>(n(),t(r))}});export{i as default};

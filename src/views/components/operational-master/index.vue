@@ -82,9 +82,10 @@
 <script setup lang="tsx">
   import { toTenantSelectOptions } from '@/utils/tenant-display'
   import { createDateTimeFormatter } from '@/utils/ui/format'
+  import { getFriendlySupabaseErrorMessage } from '@/utils/supabase'
 
   import { ElTag } from 'element-plus'
-  import { cloneDeep } from 'lodash-es'
+  import { cloneDeep, uniq } from 'lodash-es'
   import TreeUtils from '@/utils/tree'
   import { useRecordDeleteGuard } from '@/hooks/core/useRecordDeleteGuard'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -129,7 +130,7 @@
   import MasterDialog, { type MasterDialogOpenData } from './modules/master-dialog.vue'
   import MasterGroupPanel from '@/components/business/master-group-panel/index.vue'
   import ArtWorkspaceSplitter from '@/components/core/layouts/art-workspace-splitter/index.vue'
-  import { resolveMasterConfig } from './modules/master-config'
+  import { resolveMasterConfig, type MasterFieldConfig } from './modules/master-config'
   import { useMasterGroups } from './modules/use-master-groups'
   import DocumentTypePage from '../../document-type/index.vue'
   import BusinessTypePage from '../../business-type/index.vue'
@@ -204,6 +205,10 @@
   const { effectiveTenantId, tenantOptions } = storeToRefs(tenantScopeStore)
   const { defaultWriteTenantId } = useTenantScopeFormPolicy()
   const config = computed(() => resolveMasterConfig(route.path))
+  const tableFields = computed(() => config.value.fields.filter((field) => field.table))
+  const tableReferences = computed(
+    () => new Set(tableFields.value.flatMap((field) => (field.reference ? [field.reference] : [])))
+  )
   const {
     deleteGuardRef: recordDeleteGuardRef,
     deleteBusy: recordDeleteBusy,
@@ -247,7 +252,7 @@
           .map((group) => String(group.id))
       : undefined
   )
-  const references = ref<OperationalMasterReferences>({
+  const emptyReferences: OperationalMasterReferences = {
     customers: [],
     employees: [],
     departments: [],
@@ -255,6 +260,12 @@
     personnel: [],
     units: [],
     menus: []
+  }
+  const references = shallowRef(emptyReferences)
+  let contextVersion = 0
+  let referenceRequest = 0
+  onScopeDispose(() => {
+    contextVersion += 1
   })
 
   const workspaceTags = computed<BusinessWorkspaceTag[]>(() => [
@@ -395,9 +406,12 @@
     return ids.map((value) => items.find((item) => item.id === value)?.name || '未识别').join('、')
   }
 
-  function displayValue(row: OperationalMasterRecord, key: keyof OperationalMasterRecord): string {
+  function displayValue(
+    row: OperationalMasterRecord,
+    key: keyof OperationalMasterRecord,
+    field: MasterFieldConfig | undefined = config.value.fields.find((item) => item.key === key)
+  ): string {
     const value = row[key]
-    const field = config.value.fields.find((item) => item.key === key)
     if (config.value.kind === 'activity-formula') {
       if (key === 'purpose') {
         const rawValue = value === null || value === undefined ? '' : String(value)
@@ -452,12 +466,6 @@
         (value === null || value === undefined || value === '' ? '—' : String(value))
       )
     }
-    if (key === 'ownerId' || key === 'salespersonId') {
-      return referenceLabel(references.value.employees, value)
-    }
-    if (key === 'responsiblePersonId') {
-      return referenceLabel(references.value.personnel, value)
-    }
     if (Array.isArray(value)) return value.join('、') || '—'
     if (typeof value === 'boolean') return value ? '是' : '否'
     return value === null || value === undefined || value === '' ? '—' : String(value)
@@ -468,7 +476,7 @@
       { type: 'selection', width: 48 },
       { type: 'globalIndex', label: '序号', width: 72 }
     ]
-    for (const field of config.value.fields.filter((item) => item.table)) {
+    for (const field of tableFields.value) {
       if (field.key === 'enabled') {
         columns.push({
           prop: 'enabled',
@@ -496,7 +504,7 @@
                   onClick: (row) => openDialog(row, false, true)
                 }
               : undefined,
-          formatter: (row) => displayValue(row, field.key)
+          formatter: (row) => displayValue(row, field.key, field)
         })
       }
     }
@@ -702,9 +710,10 @@
   }
 
   async function handleSaved(mode: 'add' | 'edit'): Promise<void> {
+    const context = contextVersion
     if (mode === 'add') await tableRef.value?.refreshCreate()
     else await tableRef.value?.refreshUpdate()
-    references.value = await fetchOperationalMasterReferences(effectiveTenantId.value || undefined)
+    if (context === contextVersion) await loadTableReferences()
   }
 
   async function handleGroupSaved(): Promise<void> {
@@ -712,28 +721,50 @@
     await tableRef.value?.refreshData()
   }
 
-  async function loadContext(): Promise<void> {
+  async function loadTableReferences(): Promise<void> {
+    const context = contextVersion
+    const request = ++referenceRequest
+    const tenantId = effectiveTenantId.value
+    const isCurrent = () =>
+      context === contextVersion &&
+      request === referenceRequest &&
+      tenantId === effectiveTenantId.value
+    try {
+      const result = await fetchOperationalMasterReferences(
+        tenantId ?? undefined,
+        tableReferences.value
+      )
+      if (isCurrent()) references.value = result
+    } catch (error) {
+      if (isCurrent()) {
+        ElMessage.error(getFriendlySupabaseErrorMessage(error, '关联资料加载失败，请刷新后重试'))
+      }
+    }
+  }
+
+  async function loadContext(context: number): Promise<void> {
     Object.assign(table.search, { keyword: '', enabled: undefined })
     groupState.selectedId = ''
+    references.value = emptyReferences
     await tenantScopeStore.loadTenantOptions()
+    if (context !== contextVersion) return
+    const dictCodes = uniq(
+      config.value.fields.flatMap((field) => (field.dictCode ? [field.dictCode] : []))
+    )
     await Promise.all([
-      ...config.value.fields
-        .map((field) => field.dictCode)
-        .filter((code): code is string => !!code)
-        .map((code) => userStore.ensureDictLoaded(code)),
+      ...dictCodes.map((code) => userStore.ensureDictLoaded(code)),
       loadGroups(),
-      fetchOperationalMasterReferences(effectiveTenantId.value || undefined).then(
-        (value) => (references.value = value)
-      )
+      loadTableReferences()
     ])
-    await tableRef.value?.getData()
+    if (context === contextVersion) await tableRef.value?.getData()
   }
 
   watch(
-    [() => route.path, effectiveTenantId],
+    [() => route.path, effectiveTenantId, () => tenantScopeStore.revision],
     () => {
+      const context = ++contextVersion
       if (isDocumentTypeRoute.value || isBusinessTypeRoute.value) return
-      void loadContext()
+      void loadContext(context)
     },
     { immediate: true }
   )

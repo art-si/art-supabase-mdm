@@ -1,1 +1,0 @@
-import{fr as e,ir as t,jr as n}from"./icon-DaacNphh.js";import{t as r}from"./governance-center-4YfYKHqp.js";var i=e({name:`MdmGoldenRecord`,__name:`index`,setup(e){return(e,i)=>(n(),t(r,{"initial-view":`matches`}))}});export{i as default};

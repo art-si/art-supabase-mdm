@@ -1,1 +1,0 @@
-import{fr as e,ir as t,jr as n}from"./icon-DaacNphh.js";import{t as r}from"./catalog-DYSm1_sj.js";var i=e({name:`MdmOrganizationDirectory`,__name:`index`,setup(e){return(e,i)=>(n(),t(r))}});export{i as default};

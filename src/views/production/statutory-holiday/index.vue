@@ -111,7 +111,7 @@
               </span>
               <span class="holiday-page__events">
                 <button
-                  v-for="holiday in getDayHolidays(data.day).slice(0, 3)"
+                  v-for="holiday in getDayHolidays(data.day).visible"
                   :key="holiday.id"
                   type="button"
                   class="holiday-page__event"
@@ -130,8 +130,8 @@
                         : resolveHolidayType(holiday.holidayType)
                   }}</button
                 >
-                <small v-if="getDayHolidays(data.day).length > 3"
-                  >+{{ getDayHolidays(data.day).length - 3 }}</small
+                <small v-if="getDayHolidays(data.day).remaining"
+                  >+{{ getDayHolidays(data.day).remaining }}</small
                 >
               </span>
             </div>
@@ -185,8 +185,10 @@
   import type { ColumnOption } from '@/types'
   import { buildSupabasePageRange } from '@/utils/supabase/pagination'
   import TreeUtils from '@/utils/tree'
+  import { notifyFriendlyError } from '@/hooks/core/useArtFeedback'
   import { useRecordDeleteGuard } from '@/hooks/core/useRecordDeleteGuard'
   import MasterDataDeleteGuard from '@/components/business/master-data-delete-guard/index.vue'
+  import { useTenantScopeStore } from '@/store/modules/tenant-scope'
   import { useUserStore } from '@/store/modules/user'
   import { fetchOrganizationOptionsTree } from '@/api/system-manage'
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
@@ -235,6 +237,7 @@
     '节假日安排'
   )
   const userStore = useUserStore()
+  const tenantScope = useTenantScopeStore()
   const { getDictMap } = storeToRefs(userStore)
   const treeUtils = new TreeUtils({ idKey: 'id', parentKey: 'parentId', childrenKey: 'children' })
   const tableQueryRef = ref<ArtTableQueryExpose>()
@@ -243,6 +246,7 @@
   const calendarRows = shallowRef<StatutoryHoliday[]>([])
   const calendarLoading = ref(false)
   const calendarError = ref<string | null>(null)
+  let calendarRequest = 0
   const calendarDate = ref(dayjs().startOf('month').toDate())
   const viewMode = ref<'calendar' | 'list'>('calendar')
   const viewOptions = [
@@ -258,6 +262,19 @@
   const holidayTypeOptions = computed(() =>
     (getDictMap.value.smisHolidayType ?? []).map(toDictionaryOption)
   )
+  const getDayHolidays = computed(() => {
+    const rows = calendarRows.value
+    const entries = new Map<string, { visible: StatutoryHoliday[]; remaining: number }>()
+    return (date: string) => {
+      const cached = entries.get(date)
+      if (cached) return cached
+      // The calendar and the RPC both use YYYY-MM-DD date keys.
+      const holidays = rows.filter(({ startDate, endDate }) => startDate <= date && date <= endDate)
+      const entry = { visible: holidays.slice(0, 3), remaining: Math.max(0, holidays.length - 3) }
+      entries.set(date, entry)
+      return entry
+    }
+  })
   const flatOrganizations = computed(() => treeUtils.treeToList(organizationTree.value))
   const resolveHolidayType = (value: string): string =>
     holidayTypeOptions.value.find((item) => item.value === value)?.label || value
@@ -472,33 +489,38 @@
     })
   }
   const loadOrganizations = async (): Promise<void> => {
-    const response = await fetchOrganizationOptionsTree({ status: '1' })
-    organizationTree.value = response.data ?? []
+    const revision = tenantScope.revision
+    try {
+      const response = await fetchOrganizationOptionsTree({ status: '1' })
+      if (tenantScope.revision === revision) organizationTree.value = response.data ?? []
+    } catch (error) {
+      if (tenantScope.revision === revision)
+        notifyFriendlyError(error, '组织加载失败，请刷新后重试')
+    }
   }
   const loadCalendarRows = async (): Promise<void> => {
+    const request = ++calendarRequest
+    const revision = tenantScope.revision
+    const isCurrent = () => calendarRequest === request && tenantScope.revision === revision
     calendarLoading.value = true
     calendarError.value = null
     try {
-      calendarRows.value = (
-        await fetchStatutoryHolidayList({
-          organizationId: calendarFilters.organizationId,
-          holidayType: calendarFilters.holidayType,
-          year: Number(calendarFilters.year),
-          from: 0,
-          to: 4999
-        })
-      ).data
+      const { data, error } = await fetchStatutoryHolidayList({
+        organizationId: calendarFilters.organizationId,
+        holidayType: calendarFilters.holidayType,
+        year: Number(calendarFilters.year),
+        from: 0,
+        to: 4999
+      })
+      if (!isCurrent()) return
+      if (error) throw error
+      calendarRows.value = data
     } catch {
-      calendarError.value = '节假日日历加载失败，请稍后重试'
+      if (isCurrent()) calendarError.value = '节假日日历加载失败，请稍后重试'
     } finally {
-      calendarLoading.value = false
+      if (isCurrent()) calendarLoading.value = false
     }
   }
-  const getDayHolidays = (date: string): StatutoryHoliday[] =>
-    calendarRows.value.filter(
-      (row) =>
-        !dayjs(date).isBefore(row.startDate, 'day') && !dayjs(date).isAfter(row.endDate, 'day')
-    )
   const shiftMonth = (offset: number): void => {
     calendarDate.value = dayjs(calendarDate.value).add(offset, 'month').toDate()
   }
@@ -550,9 +572,23 @@
       void loadCalendarRows()
     }
   })
-  onMounted(async () => {
-    await Promise.all([userStore.ensureDictLoaded('smisHolidayType'), loadOrganizations()])
-    await loadCalendarRows()
+  watch(
+    () => tenantScope.revision,
+    () => {
+      calendarRows.value = []
+      organizationTree.value = []
+      calendarFilters.organizationId = undefined
+      searchQuery.value = { ...searchQuery.value, organizationId: undefined }
+      void loadOrganizations()
+      void loadCalendarRows()
+    }
+  )
+  onMounted(() => {
+    void userStore.ensureDictLoaded('smisHolidayType').catch((error: unknown) => {
+      notifyFriendlyError(error, '假期类型加载失败，请刷新后重试')
+    })
+    void loadOrganizations()
+    void loadCalendarRows()
   })
 </script>
 
@@ -613,7 +649,8 @@
     }
 
     &__calendar :deep(.el-calendar-day) {
-      height: 92px;
+      height: auto;
+      min-height: 92px;
       padding: 0;
     }
 
@@ -630,7 +667,6 @@
       flex-direction: column;
       gap: 5px;
       width: 100%;
-      height: 100%;
       padding: 7px;
       color: var(--el-text-color-primary);
       text-align: left;
@@ -715,7 +751,15 @@
       }
 
       &__calendar :deep(.el-calendar-day) {
-        height: 78px;
+        min-height: 78px;
+      }
+
+      &__day {
+        padding-inline: 3px;
+      }
+
+      &__event {
+        padding-inline: 2px;
       }
     }
   }
