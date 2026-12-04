@@ -1,0 +1,1 @@
+import{n as e}from"./typescript-5TgTthJA.js";var t=1,n=4;function r(r){return e(r,t|n)}export{r as t};

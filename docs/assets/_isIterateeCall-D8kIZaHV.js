@@ -1,1 +1,0 @@
-import{ha as e,pa as t,ua as n,ya as r}from"./icon-CrdFiCeh.js";function i(i,a,o){if(!r(o))return!1;var s=typeof a;return(s==`number`?n(o)&&e(a,o.length):s==`string`&&a in o)?t(o[a],i):!1}export{i as t};

@@ -1,0 +1,1 @@
+import{kr as e,nr as t,ur as n}from"./icon-Boiyj7CE.js";import{t as r}from"./governance-center-Dl_VWCcC.js";var i=n({name:`MdmChangeManagement`,__name:`index`,setup(n){return(n,i)=>(e(),t(r,{"initial-view":`changes`}))}});export{i as default};

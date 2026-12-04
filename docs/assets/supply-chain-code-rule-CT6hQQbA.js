@@ -1,0 +1,1 @@
+import{kr as e,nr as t,ur as n}from"./icon-Boiyj7CE.js";import{t as r}from"./inventory-configuration-Duffdtep.js";var i=n({name:`MdmSupplyChainCodeRule`,__name:`index`,setup(n){return(n,i)=>(e(),t(r))}});export{i as default};

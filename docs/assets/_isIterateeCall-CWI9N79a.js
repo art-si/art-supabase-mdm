@@ -1,0 +1,1 @@
+import{_a as e,ca as t,da as n,pa as r}from"./icon-Boiyj7CE.js";function i(i,a,o){if(!e(o))return!1;var s=typeof a;return(s==`number`?t(o)&&r(a,o.length):s==`string`&&a in o)?n(o[a],i):!1}export{i as t};

@@ -1,0 +1,1 @@
+import{t as e}from"./index.vue_vue_type_style_index_0_scoped_e628fae3_lang-BB7RLPgH.js";import{t}from"./_plugin-vue_export-helper-LSWq4b9_.js";var n=t(e,[[`__scopeId`,`data-v-e628fae3`]]);export{n as default};

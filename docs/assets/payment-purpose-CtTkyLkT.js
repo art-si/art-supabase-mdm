@@ -1,1 +1,0 @@
-import{fr as e,ir as t,jr as n}from"./icon-CrdFiCeh.js";import{t as r}from"./payable-reference-workspace-Ji4MMwOW.js";var i=e({name:`MdmPaymentPurpose`,__name:`index`,setup(e){return(e,i)=>(n(),t(r,{kind:`purpose`,permissions:{View:`MdmPaymentPurpose:View`,Add:`MdmPaymentPurpose:Add`,Edit:`MdmPaymentPurpose:Edit`,Delete:`MdmPaymentPurpose:Delete`}}))}});export{i as default};
