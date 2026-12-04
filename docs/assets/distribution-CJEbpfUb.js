@@ -1,1 +1,0 @@
-import{fr as e,ir as t,jr as n}from"./icon-CrdFiCeh.js";import{t as r}from"./governance-center-C60oGGr7.js";var i=e({name:`MdmDataDistribution`,__name:`index`,setup(e){return(e,i)=>(n(),t(r,{"initial-view":`outbox`}))}});export{i as default};

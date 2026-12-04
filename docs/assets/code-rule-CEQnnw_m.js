@@ -1,0 +1,1 @@
+import{fr as e,ir as t,jr as n}from"./icon-CrdFiCeh.js";import{t as r}from"./material-reference-DTxhR6H2.js";var i=e({name:`MdmMaterialCodeRule`,__name:`index`,setup(e){return(e,i)=>(n(),t(r))}});export{i as default};

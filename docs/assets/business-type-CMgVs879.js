@@ -1,0 +1,1 @@
+import{fr as e,ir as t,jr as n}from"./icon-CrdFiCeh.js";import{t as r}from"./operational-master-BFJTVvFf.js";var i=e({name:`MdmBusinessType`,__name:`index`,setup(e){return(e,i)=>(n(),t(r))}});export{i as default};

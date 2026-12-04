@@ -1,1 +1,0 @@
-import{fr as e,ir as t,jr as n}from"./icon-CrdFiCeh.js";import{t as r}from"./material-reference-Dl-QdWwR.js";var i=e({name:`MdmUnitOfMeasure`,__name:`index`,setup(e){return(e,i)=>(n(),t(r))}});export{i as default};
