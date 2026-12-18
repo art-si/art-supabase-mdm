@@ -1,3 +1,19 @@
+publicHoistPattern:
+  - '@element-plus/icons-vue'
+  - '@vueuse/core'
+  - 'dayjs'
+  - 'docx-preview'
+  - 'element-plus'
+  - 'file-saver'
+  - 'html-to-image'
+  - 'lodash-es'
+  - 'pdfjs-dist'
+  - 'pinia'
+  - 'qrcode.vue'
+  - 'three'
+  - 'vue'
+  - 'vue-router'
+  - 'write-excel-file'
 allowBuilds:
   '@parcel/watcher': true
   core-js: true
@@ -22,11 +38,6 @@ overrides:
   'source-map-js@>=1 <1.2.2': 1.2.3
   'ws@>=8 <8.23.0': 8.23.1
   '@tiptap/vue-3@3.31.0>@tiptap/extension-floating-menu': 3.31.0
-  '@vue/compiler-sfc': 3.5.46
-  element-plus: 2.14.9
-  pinia: 4.0.3
-  vue: 3.5.46
-  vue-router: 5.4.0
   'unplugin-element-plus>unplugin': 3.4.0
 patchedDependencies:
   # ExcelJS 4.x only reads embedded images with alphanumeric media filenames.
